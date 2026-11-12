@@ -1,5 +1,6 @@
 import { config } from './config.js';
 import * as dates from './dates.js';
+import * as push from './push.js';
 import { renderAgenda, renderMonth } from './calendar.js';
 import { renderListDetail, renderListsGrid, renderShopping, renderTodo } from './lists.js';
 import { el } from './dom.js';
@@ -247,6 +248,86 @@ function openWallDialog() {
   if (!$('wall-dialog').open) $('wall-dialog').showModal();
 }
 
+// Settings: the phone's push switch, then the person's own choices.
+const partner = () => state.profiles.find((p) => p.id !== state.user.id);
+
+async function renderPush() {
+  const btn = $('push-toggle');
+  const stateText = $('push-state');
+  btn.hidden = true;
+  if (demo || !config.vapidPublicKey) {
+    stateText.textContent = 'Notifikationer virker kun på den rigtige side, ikke i demoen.';
+    return;
+  }
+  if (push.needsHomeScreen()) {
+    stateText.textContent = 'På iPhone: tryk Del og "Føj til hjemmeskærm", åbn Krarim derfra og kom tilbage hertil.';
+    return;
+  }
+  if (!push.supported()) {
+    stateText.textContent = 'Denne browser kan ikke vise notifikationer.';
+    return;
+  }
+  if (push.blocked()) {
+    stateText.textContent = 'Notifikationer er blokeret for Krarim. Slå dem til i telefonens indstillinger.';
+    return;
+  }
+  const sub = await push.current();
+  const on = Boolean(sub) && await backend.hasPushSubscription(sub.endpoint);
+  stateText.textContent = on ? 'Til på denne telefon.' : 'Fra på denne telefon.';
+  btn.textContent = on ? 'Slå notifikationer fra' : 'Slå notifikationer til';
+  btn.dataset.on = on ? '1' : '';
+  btn.hidden = false;
+}
+
+function openSettings() {
+  const f = $('prefs-form').elements;
+  const prefs = state.user.prefs;
+  f.events.checked = prefs.events;
+  f.remindBefore.value = prefs.remindBefore;
+  f.deadlines.checked = prefs.deadlines;
+  f.todo.checked = prefs.todo;
+  f.shopping.checked = prefs.shopping;
+  const other = partner();
+  $('pref-events-label').textContent = other ? `Nye aftaler fra ${other.name}` : 'Nye aftaler';
+  $('prefs-error').hidden = true;
+  $('settings-dialog').showModal();
+  run(renderPush);
+}
+
+// Each choice is saved the moment it changes.
+$('prefs-form').addEventListener('change', async () => {
+  const f = $('prefs-form').elements;
+  const prefs = {
+    events: f.events.checked,
+    remindBefore: f.remindBefore.value,
+    deadlines: f.deadlines.checked,
+    todo: f.todo.checked,
+    shopping: f.shopping.checked,
+  };
+  $('prefs-error').hidden = true;
+  try {
+    await backend.savePrefs(prefs);
+    state.user.prefs = prefs;
+  } catch (err) {
+    console.error(err);
+    $('prefs-error').textContent = 'Kunne ikke gemme valget. Prøv igen.';
+    $('prefs-error').hidden = false;
+  }
+});
+
+$('push-toggle').addEventListener('click', () => run(async () => {
+  try {
+    if ($('push-toggle').dataset.on) {
+      const sub = await push.disable();
+      if (sub) await backend.removePushSubscription(sub.endpoint);
+    } else {
+      await backend.savePushSubscription(await push.enable(config.vapidPublicKey));
+    }
+  } finally {
+    await renderPush();
+  }
+}));
+
 // Shows a form error inside its dialog instead of closing it.
 async function submitDialog(e, errorId, dialogId, action) {
   e.preventDefault();
@@ -290,9 +371,17 @@ $('login-form').addEventListener('submit', async (e) => {
   }
 });
 
+// Logging out stops notifications to this phone; logging in again and turning them on resumes them.
 $('logout').addEventListener('click', () => run(async () => {
+  try {
+    const sub = await push.current();
+    if (sub) await backend.removePushSubscription(sub.endpoint);
+  } catch (err) {
+    console.error(err);
+  }
   await backend.signOut();
-  showLogin();
+  // A fresh page, so nothing of the last person's private tasks is left in hidden parts of it.
+  window.location.reload();
 }));
 
 for (const p of PAGES) {
@@ -383,6 +472,8 @@ $('list-delete').addEventListener('click', () => {
   });
 });
 
+$('open-settings').addEventListener('click', openSettings);
+$('settings-close').addEventListener('click', () => $('settings-dialog').close());
 $('open-wall').addEventListener('click', openWallDialog);
 $('wall-close').addEventListener('click', () => $('wall-dialog').close());
 
@@ -394,6 +485,14 @@ document.addEventListener('visibilitychange', () => {
 applyWall(savedWall());
 await run(async () => {
   await backend.init(config);
+  if (!demo && config.vapidPublicKey) {
+    try {
+      await push.init();
+    } catch (err) {
+      // Without the background script the site still works, just without notifications.
+      console.error(err);
+    }
+  }
   state.user = await backend.getSession();
   if (state.user) await showMain();
   else showLogin();

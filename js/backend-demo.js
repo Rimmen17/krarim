@@ -67,8 +67,24 @@ function current(db) {
 
 export async function init() {}
 
+// Notification choices are kept in the demo, but nothing is sent without a database.
+const DEFAULT_PREFS = { events: true, remindBefore: '1d', deadlines: true, todo: true, shopping: false };
+const withPrefs = (db, user) => user && { ...user, prefs: { ...DEFAULT_PREFS, ...db.prefs?.[user.id] } };
+
+export async function savePrefs(prefs) {
+  const db = load();
+  db.prefs = { ...db.prefs, [current(db).id]: { ...prefs } };
+  save(db);
+}
+export async function savePushSubscription() {}
+export async function removePushSubscription() {}
+export async function hasPushSubscription() {
+  return false;
+}
+
 export async function getSession() {
-  return USERS.find((u) => u.id === load().session) ?? null;
+  const db = load();
+  return withPrefs(db, USERS.find((u) => u.id === db.session)) ?? null;
 }
 
 export async function signIn(name, password) {
@@ -77,7 +93,7 @@ export async function signIn(name, password) {
   const db = load();
   db.session = user.id;
   save(db);
-  return user;
+  return withPrefs(db, user);
 }
 
 export async function signOut() {

@@ -38,7 +38,7 @@
       <h1 class="logo">Krarim</h1>
       <div class="who">
         <span id="user-name"></span>
-        <button type="button" id="open-wall" class="link">Baggrund</button>
+        <button type="button" id="open-settings" class="link">Indstillinger</button>
         <button type="button" id="logout" class="link">Log ud</button>
       </div>
     </header>
@@ -195,6 +195,34 @@
         <button type="submit" class="primary">Gem</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="settings-dialog">
+    <h2>Indstillinger</h2>
+    <h3 class="section-title">Notifikationer på denne telefon</h3>
+    <p id="push-state" class="hint"></p>
+    <button type="button" id="push-toggle" class="primary wide" hidden></button>
+    <h3 class="section-title">Hvad vil du have besked om?</h3>
+    <p class="hint">Dine valg følger dig, ikke telefonen.</p>
+    <form id="prefs-form">
+      <label class="check"><input name="events" type="checkbox"> <span id="pref-events-label">Nye aftaler</span></label>
+      <label>Påmindelse før aftaler
+        <select name="remindBefore">
+          <option value="none">Ingen påmindelse</option>
+          <option value="1h">1 time før</option>
+          <option value="1d">1 dag før</option>
+        </select>
+      </label>
+      <label class="check"><input name="deadlines" type="checkbox"> Deadlines (kl. 8 på dagen)</label>
+      <label class="check"><input name="todo" type="checkbox"> Nye fælles opgaver</label>
+      <label class="check"><input name="shopping" type="checkbox"> Nyt på indkøbslisten</label>
+    </form>
+    <p id="prefs-error" class="error" role="alert" hidden></p>
+    <h3 class="section-title">Udseende</h3>
+    <button type="button" id="open-wall" class="wide">Vælg baggrund</button>
+    <div class="actions">
+      <button type="button" id="settings-close" class="primary">Færdig</button>
+    </div>
   </dialog>
 
   <dialog id="wall-dialog">

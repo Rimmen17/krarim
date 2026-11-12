@@ -8,4 +8,6 @@ export const config = {
   // Logins are by name. Supabase needs an email, so "Sisse" signs in as sisse@<loginDomain>.
   // The accounts are created with this domain: changing it later locks both out.
   loginDomain: 'krarim.example',
+  // Public half of the push sending key (shared with Kririm, same project). Empty turns notifications off.
+  vapidPublicKey: 'BIOiueA5LG19tYfKfiQZgHyc2GtGscA79XXiAQSxY-d5FDJQxxGo4gf-z1kSFsH4AgF7Zbik1njPAb2r8Czb2eg',
 };

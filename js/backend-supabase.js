@@ -2,11 +2,16 @@ import { nameToEmail } from './dates.js';
 
 let sb;
 let domain;
+let space;
+let me = null;
+
+const PREF_COLUMNS = 'notify_events, remind_before, notify_deadlines, notify_todo, notify_shopping';
 
 export async function init(config) {
   const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm');
   sb = createClient(config.supabaseUrl, config.supabaseAnonKey);
   domain = config.loginDomain;
+  space = config.loginDomain.split('.')[0];
 }
 
 function check({ data, error }) {
@@ -14,9 +19,23 @@ function check({ data, error }) {
   return data;
 }
 
+const toPrefs = (p) => ({
+  events: p.notify_events,
+  remindBefore: p.remind_before,
+  deadlines: p.notify_deadlines,
+  todo: p.notify_todo,
+  shopping: p.notify_shopping,
+});
+
+// Kririm shares the database; only Krarim's own accounts belong here.
 async function loadProfile(id) {
-  const p = check(await sb.from('profiles').select('id, name').eq('id', id).single());
-  return { id: p.id, name: p.name };
+  const p = check(await sb.from('profiles').select(`id, name, space, ${PREF_COLUMNS}`).eq('id', id).single());
+  if (p.space !== space) {
+    await sb.auth.signOut({ scope: 'local' });
+    return null;
+  }
+  me = { id: p.id, name: p.name, prefs: toPrefs(p) };
+  return me;
 }
 
 export async function getSession() {
@@ -27,7 +46,9 @@ export async function getSession() {
 export async function signIn(name, password) {
   const { data, error } = await sb.auth.signInWithPassword({ email: nameToEmail(name, domain), password });
   if (error) throw new Error('Forkert navn eller adgangskode');
-  return loadProfile(data.user.id);
+  const profile = await loadProfile(data.user.id);
+  if (!profile) throw new Error('Forkert navn eller adgangskode');
+  return profile;
 }
 
 export async function signOut() {
@@ -36,6 +57,31 @@ export async function signOut() {
 
 export async function listProfiles() {
   return check(await sb.from('profiles').select('id, name').order('name'));
+}
+
+export async function savePrefs(prefs) {
+  check(await sb.from('profiles').update({
+    notify_events: prefs.events,
+    remind_before: prefs.remindBefore,
+    notify_deadlines: prefs.deadlines,
+    notify_todo: prefs.todo,
+    notify_shopping: prefs.shopping,
+  }).eq('id', me.id));
+  me.prefs = { ...prefs };
+}
+
+// Phone notifications: the device is tied to whoever is logged in on it.
+export async function savePushSubscription(sub) {
+  const { endpoint, keys } = sub.toJSON();
+  check(await sb.rpc('save_push_subscription', { p_endpoint: endpoint, p_p256dh: keys.p256dh, p_auth: keys.auth }));
+}
+
+export async function removePushSubscription(endpoint) {
+  check(await sb.from('push_subscriptions').delete().eq('endpoint', endpoint));
+}
+
+export async function hasPushSubscription(endpoint) {
+  return check(await sb.from('push_subscriptions').select('endpoint').eq('endpoint', endpoint)).length > 0;
 }
 
 export async function listEvents(fromIso) {
