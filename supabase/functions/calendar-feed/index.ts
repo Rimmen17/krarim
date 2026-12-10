@@ -7,6 +7,9 @@
 // On the sites with answer buttons (Rimbak, The Rimmens) an event is only in the feed when the
 // person answered Kommer or Bliver forsinket, or created it (Christian, 2026-12-10). Krarim and
 // Kririm have no answer buttons, so their feeds hold every event.
+// An event shared between The Rimmens and Rimbak (supabase/shared-events.sql) has its answers on
+// Rimbak; in a The Rimmens feed it uses the person's Rimbak answer, and it is left out when that
+// person also has a Rimbak feed link, so a calendar showing both does not get it twice.
 //
 // Deployed as the Supabase Edge Function "calendar-feed" with JWT verification OFF:
 // calendar apps cannot log in, so the secret token in the address is the only key.
@@ -167,6 +170,29 @@ async function loadFeed(sb: any, userId: string, email: string): Promise<{ name:
     ? check(await db.from('responses').select('event_id, status').eq('user_id', userId).in('event_id', ids)) as Row[]
     : [];
   const answerOf = new Map(answers.map((r) => [r.event_id, r.status]));
+  if (site === 'rimmens' && ids.length) {
+    const links = check(await sb.from('shared_events').select('rimmens_event, rimbak_event').in('rimmens_event', ids)) as Row[];
+    if (links.length) {
+      const twin = check(await sb.rpc('feed_rimbak_twin', { p_user: userId })) as string | null;
+      const twinFeed = twin
+        ? check(await sb.from('calendar_feeds').select('user_id').eq('user_id', twin).maybeSingle())
+        : null;
+      if (twinFeed) {
+        const gone = new Set(links.map((l) => l.rimmens_event));
+        events = events.filter((e) => !gone.has(e.id));
+      } else {
+        const remote = twin
+          ? check(await sb.schema('rimbak').from('responses').select('event_id, status')
+            .eq('user_id', twin).in('event_id', links.map((l) => l.rimbak_event))) as Row[]
+          : [];
+        const statusOf = new Map(remote.map((r) => [r.event_id, r.status]));
+        for (const l of links) {
+          if (statusOf.has(l.rimbak_event)) answerOf.set(l.rimmens_event, statusOf.get(l.rimbak_event));
+          else answerOf.delete(l.rimmens_event);
+        }
+      }
+    }
+  }
   events = events.filter((e) => keepEvent(site, userId, e.created_by ?? null, answerOf.get(e.id) ?? null));
   const people = new Set(events.flatMap((e) => [e.created_by, e.who]).filter(Boolean));
   const profiles = people.size

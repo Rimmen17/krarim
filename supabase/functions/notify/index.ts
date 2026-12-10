@@ -88,7 +88,13 @@ Deno.serve(async () => {
       .select('id, title, location, starts_at, all_day, created_by, created_at, space')
       .or(`created_at.gt.${iso(now - HOUR)},and(starts_at.gt.${iso(now)},starts_at.lte.${iso(now + DAY)})`);
     if (evs.error) throw evs.error;
+    // Events shared with Rimbak (supabase/shared-events.sql): Rimbak announces and reminds
+    // for them, so the people on both sites are not told twice.
+    const shared = await db.from('shared_events').select('rimmens_event');
+    if (shared.error) throw shared.error;
+    const sharedIds = new Set(shared.data.map((s) => s.rimmens_event));
     for (const ev of evs.data) {
+      if (sharedIds.has(ev.id)) continue;
       const start = new Date(ev.starts_at).getTime();
       const by = byId.get(ev.created_by)?.name;
       for (const p of listeners) {
