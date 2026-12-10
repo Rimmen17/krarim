@@ -52,7 +52,7 @@ export async function signIn(name, password) {
 }
 
 export async function signOut() {
-  await sb.auth.signOut();
+  await sb.auth.signOut({ scope: 'local' }); // only this device, not every device on the account
 }
 
 export async function listProfiles() {
