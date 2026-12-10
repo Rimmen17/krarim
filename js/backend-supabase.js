@@ -187,3 +187,9 @@ export function subscribe(onChange) {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'items' }, onChange)
     .subscribe();
 }
+
+// The account's calendar subscription token, made on first use; renew replaces it
+// (supabase/calendar-feed.sql in the Krarim repository).
+export async function calendarFeedToken(renew = false) {
+  return check(await sb.rpc('calendar_feed_link', { renew }));
+}

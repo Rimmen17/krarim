@@ -5,6 +5,7 @@ import { renderAgenda, renderMonth } from './calendar.js';
 import { renderListDetail, renderListsGrid, renderShopping, renderTodo } from './lists.js';
 import { el } from './dom.js';
 import { WALLS, applyWall, savedWall } from './walls.js';
+import { mountFeed } from './feed.js';
 
 const demo = !config.supabaseUrl;
 const backend = await import(demo ? './backend-demo.js' : './backend-supabase.js');
@@ -290,6 +291,7 @@ function openSettings() {
   const other = partner();
   $('pref-events-label').textContent = other ? `Nye aftaler fra ${other.name}` : 'Nye aftaler';
   $('prefs-error').hidden = true;
+  mountFeed($('feed-box'), { supabaseUrl: config.supabaseUrl, getToken: backend.calendarFeedToken, demo });
   $('settings-dialog').showModal();
   run(renderPush);
 }
