@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  buildCalendar, escapeText, foldLine, localDate, nextDate, tokenFrom, utcStamp,
+  buildCalendar, escapeText, foldLine, keepEvent, localDate, nextDate, tokenFrom, utcStamp,
 } from '../supabase/functions/calendar-feed/index.ts';
 
 const base = {
@@ -74,4 +74,20 @@ test('reads the token from the path or the query, refuses anything else', () => 
   assert.equal(tokenFrom(u('')), null);
   assert.equal(tokenFrom(u('/short.ics')), null);
   assert.equal(tokenFrom(u(`?t=${t}'--`)), null);
+});
+
+test('Rimbak and The Rimmens keep only Kommer, Bliver forsinket and your own events', () => {
+  for (const site of ['rimbak', 'rimmens']) {
+    assert.equal(keepEvent(site, 'me', 'joan', 'joining'), true);
+    assert.equal(keepEvent(site, 'me', 'joan', 'late'), true);
+    assert.equal(keepEvent(site, 'me', 'joan', 'not_joining'), false);
+    assert.equal(keepEvent(site, 'me', 'joan', null), false);
+    assert.equal(keepEvent(site, 'me', null, null), false);
+    assert.equal(keepEvent(site, 'me', 'me', null), true);
+    assert.equal(keepEvent(site, 'me', 'me', 'not_joining'), true);
+  }
+});
+
+test('Krarim and Kririm keep every event (no answer buttons there)', () => {
+  for (const site of ['krarim', 'kririm']) assert.equal(keepEvent(site, 'me', 'sisse', null), true);
 });

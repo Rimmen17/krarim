@@ -4,6 +4,9 @@
 // can subscribe to. A Rimbak account gets Rimbak's events; any other account gets its own
 // space's events (Krarim, Kririm or The Rimmens), never another site's.
 // The person's own answer is added to the title, for example "Julefrokost (Kommer)".
+// On the sites with answer buttons (Rimbak, The Rimmens) an event is only in the feed when the
+// person answered Kommer or Bliver forsinket, or created it (Christian, 2026-12-10). Krarim and
+// Kririm have no answer buttons, so their feeds hold every event.
 //
 // Deployed as the Supabase Edge Function "calendar-feed" with JWT verification OFF:
 // calendar apps cannot log in, so the secret token in the address is the only key.
@@ -19,6 +22,14 @@ const SPACE_NAMES: Record<string, string> = { krarim: 'Krarim', kririm: 'Kririm'
 // What an event without a "Hvem" means on each site.
 const NOBODY: Record<string, string> = { krarim: 'Begge', kririm: 'Begge', rimmens: 'Alle' };
 const ANSWER: Record<string, string> = { joining: 'Kommer', late: 'Bliver forsinket', not_joining: 'Kommer ikke' };
+const ANSWER_SITES = new Set(['rimbak', 'rimmens']);
+
+// Whether an event goes in the feed: on answer sites only when the person said yes (or late)
+// or made it; elsewhere always.
+export function keepEvent(site: string, userId: string, createdBy: string | null, answer: string | null): boolean {
+  if (!ANSWER_SITES.has(site)) return true;
+  return createdBy === userId || answer === 'joining' || answer === 'late';
+}
 
 export type FeedEvent = {
   id: string;
@@ -135,6 +146,7 @@ async function loadFeed(sb: any, userId: string, email: string): Promise<{ name:
   const rimbak = email.endsWith(`@${RIMBAK_DOMAIN}`);
   const db = rimbak ? sb.schema('rimbak') : sb;
   let name = 'Rimbak';
+  let site = 'rimbak';
   let events: Row[];
   if (rimbak) {
     events = check(await db.from('events')
@@ -144,6 +156,7 @@ async function loadFeed(sb: any, userId: string, email: string): Promise<{ name:
     const me = check(await sb.from('profiles').select('space').eq('id', userId).maybeSingle()) as Row | null;
     if (!me || !SPACE_NAMES[me.space]) return { name: '', events: [] };
     name = SPACE_NAMES[me.space];
+    site = me.space;
     events = check(await sb.from('events')
       .select('id, title, description, location, starts_at, ends_at, all_day, who, created_at, created_by')
       .eq('space', me.space).gte('starts_at', from).order('starts_at'));
@@ -154,6 +167,7 @@ async function loadFeed(sb: any, userId: string, email: string): Promise<{ name:
     ? check(await db.from('responses').select('event_id, status').eq('user_id', userId).in('event_id', ids)) as Row[]
     : [];
   const answerOf = new Map(answers.map((r) => [r.event_id, r.status]));
+  events = events.filter((e) => keepEvent(site, userId, e.created_by ?? null, answerOf.get(e.id) ?? null));
   const people = new Set(events.flatMap((e) => [e.created_by, e.who]).filter(Boolean));
   const profiles = people.size
     ? check(await db.from('profiles').select('id, name').in('id', [...people])) as Row[]
